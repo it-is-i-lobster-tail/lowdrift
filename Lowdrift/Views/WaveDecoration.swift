@@ -36,7 +36,9 @@ struct WaveLine {
 /// The airy layered waves under the wordmark. Purely decorative: hidden from
 /// VoiceOver and never an analyzer. It drifts slowly only while sound is playing,
 /// the app is in the foreground and Reduce Motion is off; otherwise the timeline
-/// is paused and nothing is redrawn.
+/// is paused and nothing is redrawn. The fastest line moves only 10 to 15 points
+/// a second, so 15 redraws a second (about a point per frame) look as smooth as
+/// 30 while drawing half as often.
 struct WaveDecoration: View {
     var isAnimating: Bool
 
@@ -58,7 +60,7 @@ struct WaveDecoration: View {
     ]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !isAnimating)) { timeline in
             let elapsed = elapsedSeconds(at: timeline.date)
             Canvas { context, size in
                 let rect = CGRect(origin: .zero, size: size)
