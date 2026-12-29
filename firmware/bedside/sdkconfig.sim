@@ -1,0 +1,3 @@
+# Simulator build: same program, inputs and outputs go over the serial console
+CONFIG_LOWDRIFT_SIM=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y

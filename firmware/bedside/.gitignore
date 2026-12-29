@@ -1,0 +1,5 @@
+build/
+build-sim/
+sdkconfig
+sdkconfig.old
+test/core_test
