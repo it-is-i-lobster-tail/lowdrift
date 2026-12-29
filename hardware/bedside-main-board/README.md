@@ -10,6 +10,7 @@ been built or ordered yet. This is a design for review.
 | `LowDrift.kicad_sym`, `LowDrift.pretty`, `LowDrift.3dshapes` | Parts that KiCad's own libraries lack, or lack a 3D file for. The 3D files are plain blocks at datasheet size |
 | `schematic.pdf` | Schematic, one A2 sheet in ten blocks |
 | `parts-list.csv` | Parts list |
+| `simulation/` | ngspice models and a plot of the results |
 
 ## What is on it
 
@@ -41,11 +42,20 @@ Each plug is a different size, so none fits in the wrong socket. Pin 1 first:
 | J6 | Volume knob | JST PH, 6 | 5 V, GND, A, B, switch, GND |
 | J7 | On/off | JST PH, 2 | switch, GND |
 
+## Assembly note
+
+Fit the coin cell before plugging in for the first time, so the clock chip
+powers up at the slow rate it needs.
+
 ## Firmware must do this
 
 - Read the USB-C current advertisement (`CC1_SENSE`, `CC2_SENSE`) and keep the
-  total draw under 2.5 A. Full light and full sound together need more than the
-  supply can give, so the firmware has to share the power.
+  total draw under 2.5 A. In practice that is about 8 W for lights and sound
+  together on a 3 A supply, and about 4.5 W on a 1.5 A supply. Above that the
+  5 V rail collapses and the controller resets.
+- Raise `BOOST_EN` before turning on any light or the amplifier, and give the
+  12 V rail 50 ms to settle.
+- Turn the amplifier off (`AMP_PDN` low, or mute first) before `BOOST_EN` drops.
 - Keep the amplifier's channel B off. Its outputs are not connected.
 - Leave IO35, IO36, IO37 and IO45 alone. The module uses the first three for
   its memory, and IO45 sets the flash voltage at power-up.
@@ -58,13 +68,25 @@ Each plug is a different size, so none fits in the wrong socket. Pin 1 first:
   the ring pad of each soldered M3 nut touching its own hole, which is how
   the manufacturer's footprint is drawn. The 4 warnings are printed outline
   marks that run off the board edge.
+- Every chip's pin numbers were compared with its datasheet or with KiCad's own
+  current library, and the support parts and limits with the datasheets. That
+  check changed four things: MODE on the 12 V converter is now open (tied low,
+  it could push the 12 V capacitors' charge back into the 5 V rail on a
+  restart), R10 is 220k to suit, and R29 and C29 slow the clock chip's first
+  power-up to the rate its maker asks for. A note that the input survives 20 V
+  was wrong and is gone.
 - Boost converter stability was calculated from datasheet values (phase margin
   about 88 degrees or more), not measured.
+- ngspice runs of power-up, load steps, overload, light dimming and the speaker
+  filter. The converter is a simplified model built from datasheet numbers, not
+  the maker's own model, so it shows the design is sound on paper and no more.
 
 ## To confirm before ordering
 
 - The pad order and common-anode wiring of the LED strip, on the real strip.
-- The Grayhill 62S encoder's pin numbers, from its drawing, when wiring J6.
+- The Grayhill 62S encoder's pin numbers, with a meter, when wiring J6. Its
+  datasheet text reads 1 ground, 3 push switch, 4 output B, 5 output A,
+  6 +5 V. Pin 2 is probably the other side of the switch.
   It is rated for 5.00 V +/- 0.25 V and the board's 5 V rail can sag below
   that under full load.
 - Clearance for the fitted JST plugs. How far they stick out is an estimate.
