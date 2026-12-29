@@ -1,0 +1,74 @@
+# LowDrift bedside device: main board, revision A
+
+KiCad 7 project for the board inside the LowDrift bedside device. Nothing has
+been built or ordered yet. This is a design for review.
+
+| File | What it is |
+|---|---|
+| `lowdrift-bedside-main.kicad_pro` | Open this in KiCad 7 or later |
+| `lowdrift-bedside-main.kicad_sch`, `.kicad_pcb` | Schematic and layout |
+| `LowDrift.kicad_sym`, `LowDrift.pretty`, `LowDrift.3dshapes` | Parts that KiCad's own libraries lack, or lack a 3D file for. The 3D files are plain blocks at datasheet size |
+| `schematic.pdf` | Schematic, one A2 sheet in ten blocks |
+| `parts-list.csv` | Parts list |
+
+## What is on it
+
+- USB-C input with surge clamp, then a TPS25200 electronic fuse (about 2.7 A).
+- TPS61088 boost converter, 5 V to 11.9 V, for the lights and the amplifier.
+- TLV62569 buck converter, 5 V to 3.3 V.
+- ESP32-S3-WROOM-1-N16R8. Its antenna hangs over a cut-out in the right edge.
+- TAS5805M amplifier driving one 8 ohm speaker from channel A.
+- Five low-side LED dimming channels for a 12 V common-anode strip.
+- RV-8803 clock chip (1.5 ppm) with a CR1220 coin cell.
+- microSD socket with switched power.
+- Factory reset button at the back edge. Held at power-up, it is also the
+  chip's boot button, so firmware can always be reloaded over USB.
+
+## Size
+
+80 x 50 mm, 4 layers, 1.6 mm. Parts reach 7.75 mm above the board and 1.75 mm
+below it. The four M3 nuts sit 4 mm in from each corner.
+
+## Connectors
+
+Each plug is a different size, so none fits in the wrong socket. Pin 1 first:
+
+| Ref | Use | Type | Pins |
+|---|---|---|---|
+| J3 | Speaker | JST XH, 2 | +, - |
+| J4 | Lights | JST XH, 6 | 12 V, red, green, blue, cool white, warm white |
+| J5 | Clock face | JST PH, 5 | GND, 5 V, 3.3 V, SDA, SCL |
+| J6 | Volume knob | JST PH, 6 | 5 V, GND, A, B, switch, GND |
+| J7 | On/off | JST PH, 2 | switch, GND |
+
+## Firmware must do this
+
+- Read the USB-C current advertisement (`CC1_SENSE`, `CC2_SENSE`) and keep the
+  total draw under 2.5 A. Full light and full sound together need more than the
+  supply can give, so the firmware has to share the power.
+- Keep the amplifier's channel B off. Its outputs are not connected.
+- Leave IO35, IO36, IO37 and IO45 alone. The module uses the first three for
+  its memory, and IO45 sets the flash voltage at power-up.
+
+## Checks run on this revision
+
+- Electrical rules check in KiCad 7.0.11: 0 errors, 0 warnings.
+- Layout against schematic netlist: 0 differences, 0 unconnected pads.
+- Design rules check: 8 errors and 4 warnings, all accepted. The 8 errors are
+  the ring pad of each soldered M3 nut touching its own hole, which is how
+  the manufacturer's footprint is drawn. The 4 warnings are printed outline
+  marks that run off the board edge.
+- Boost converter stability was calculated from datasheet values (phase margin
+  about 88 degrees or more), not measured.
+
+## To confirm before ordering
+
+- The pad order and common-anode wiring of the LED strip, on the real strip.
+- The Grayhill 62S encoder's pin numbers, from its drawing, when wiring J6.
+  It is rated for 5.00 V +/- 0.25 V and the board's 5 V rail can sag below
+  that under full load.
+- Clearance for the fitted JST plugs. How far they stick out is an estimate.
+- Stock and price of every part.
+- Metal within 15 mm of the antenna: two of the board's own nuts and one foot
+  screw are about 10 mm away, closer than the module maker advises. Bluetooth
+  range should be tested on the first unit.
