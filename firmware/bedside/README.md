@@ -20,14 +20,22 @@ board.**
 - If a recording or the card fails, an alarm falls back to the built-in tone
   and a sleep sound to Basement AC.
 - Settings survive a power cut.
+- Bluetooth LE for the app: clock, lights, sounds, alarms, routine, recordings and
+  status. `PROTOCOL.md` describes every message. Hold the knob for three seconds
+  to let a new phone pair; the lamp breathes blue and it closes after two minutes.
+- Recordings are sent from the phone with progress, and go on where they stopped. A file
+  becomes a recording only after the whole of it was read back and checked.
+- Firmware updates over Bluetooth, accepted only with the project's signature. If
+  the new one does not run for ten seconds, the old one comes back.
 - Drivers for the lights, clock chip, amplifier, memory card, knob and voltage
   sensing.
 
 ## Not written yet
 
-Bluetooth (so sounds, alarms and recordings can only be set over the serial
-console for now), clock face, and firmware updates over Bluetooth. The two
-firmware slots for updates are already laid out.
+The app's side of Bluetooth, the clock face, and colours other than white.
+
+Pairing shows no number to compare, because there is no display yet. So within the
+two minutes after the knob was held, any phone in range can pair.
 
 ## Recordings
 
@@ -44,6 +52,9 @@ one by hand:
 |---|---|
 | `components/core` | All behaviour, no hardware. Runs on a PC in the tests |
 | `components/sound` | The LowDrift sounds, AAC decoder, loops and mixing. Also runs on a PC |
+| `components/link` | The Bluetooth messages and file transfers, without the Bluetooth. Also runs on a PC |
+| `main/ble.c` | The radio: who may connect, pair and listen |
+| `main/app_link.c`, `main/card.c` | Hand messages to the right task; share the memory card between playing and receiving |
 | `tools/characters.py` | Copies the sound settings from the app's Swift source. Run it after changing them |
 | `main/audio.c` | Chooses what plays, reads recordings ahead, and the fall-backs |
 | `main/hal_board.c`, `main/board.h` | The real board's drivers and pin numbers |
@@ -56,10 +67,20 @@ one by hand:
 
     make -C test
     python3 test/check_pins.py
+    python3 test/check_protocol.py
     test/compare/run.sh      # against the app's own engine; needs Swift and numpy
 
 The audio files in `test/audio` and `sim/rain.aac` are made from arithmetic. Nothing
 here is a recording.
+
+The build signs the firmware with `signing_key.pem` in this folder, which git
+ignores. Make one once, inside the container:
+
+    espsecure.py generate_signing_key --version 2 signing_key.pem
+
+Keep that file and a copy somewhere safe and private. A device accepts updates only from
+the key it was first loaded with. Without it, the only way to update is the USB cable,
+and anybody who has it can make firmware the device accepts.
 
 In Espressif's container (`espressif/idf:v5.3.2`), which includes QEMU:
 
@@ -70,9 +91,11 @@ In Espressif's container (`espressif/idf:v5.3.2`), which includes QEMU:
     python3 sim/run.py
     python3 sim/bench.py     # how much processor time the sounds need
 
-QEMU runs the real ESP32-S3 program, FreeRTOS and flash storage. It has no
-light dimming, voltage sensing, I2C, I2S or memory card hardware, so `hal_board.c` is
-compiled but not exercised. Its first test is the first real board.
+QEMU runs the real ESP32-S3 program, FreeRTOS and flash storage. It has no radio,
+light dimming, voltage sensing, I2C, I2S or memory card hardware, so `hal_board.c`
+and `ble.c` are compiled but not exercised. Their first test is the first real board.
+In the simulator the phone's messages come over the serial port instead, and the
+memory card is a FAT file system in spare flash.
 
 ## Processor time
 
@@ -88,6 +111,12 @@ does not model, so the second column allows two clocks per instruction.
 
 ## Measure on the first board
 
+- Bluetooth: pair two phones, try a third with pairing closed, reconnect in under
+  3 seconds, transfer speed, and range beside the metal parts.
+- Free memory with two phones connected and a recording playing. By calculation
+  about 60 KB is left. The module's extra 8 MB is not used yet.
+- Sound during a firmware update: erasing flash stops the program for tens of
+  milliseconds, so it may crackle.
 - Processor time: `audio_us` in `status` must stay well under 10,700.
 - Loudness: volume 60 should be about 60 dBA at 1 m and volume 100 about 66, by
   calculation (`mixer_gain` in `mixer.c`).

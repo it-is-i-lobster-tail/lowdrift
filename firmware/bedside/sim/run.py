@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the simulator build in QEMU and check it behaves. See README.md."""
-import argparse, os, random, re, shutil, subprocess, threading, time, queue, sys
+import argparse, os, random, re, shutil, struct, subprocess, threading, time, queue, sys, zlib
 ap = argparse.ArgumentParser()
 ap.add_argument("--flash", default="build-sim/flash.bin"); ap.add_argument("--cuts", type=int, default=12)
 ap.add_argument("--only"); ap.add_argument("--seed", type=int, default=1)
@@ -116,6 +116,80 @@ def scenario_alarm_sound(b):
     s = wait_for(b, lambda s: s["source"] == "file", 12); check(s["mode"] == "alarm" and s["source"] == "file", "with the card in, the recording wakes you")
     b.send("card 2"); s = wait_for(b, lambda s: s["source"] == "tone", 12); check(s["source"] == "tone", "card fails while the alarm rings: the tone takes over")
     b.tap("action"); time.sleep(1.5); s = b.status(); check(s["source"] == "none", "a press stops it")
+
+class Phone:
+    """The app's side of PROTOCOL.md, over the serial port."""
+    def __init__(self, b): self.b = b; self.tag = 0
+    def ask(self, op, *payload, timeout=20):
+        self.tag = self.tag % 250 + 1; body = b"".join(p if isinstance(p, bytes) else bytes([p]) for p in payload)
+        self.b.send_raw("ble " + bytes([op, self.tag]).hex() + body.hex())
+        r = bytes.fromhex(self.b.wait(f"^BLE {op | 0x80:02x}{self.tag:02x}", timeout).split()[1]); return r[2], r[3:]
+    def begin(self, number, data, title): return self.ask(0x11, number, struct.pack("<II", len(data), zlib.crc32(data)), title.encode())
+    def blocks(self, data, at=0, upto=None, lose=None):
+        """Sends up to an offset; loses some blocks on purpose. Gives the offset the device last asked for."""
+        upto = len(data) if upto is None else upto; heard = at; lost = 0
+        while heard < upto:
+            while at < upto and at - heard < 12288:
+                n = min(500, len(data) - at)
+                if lose and lose.random() < .03: lost += 1
+                else: self.b.send_raw("blk " + (struct.pack("<I", at) + data[at:at + n]).hex())
+                at += n
+            try: line = self.b.wait("^BLE 50", 3)
+            except SystemExit:
+                if upto < len(data): return heard
+                at = heard; continue  # nothing heard for a while: go back, like the app will
+            now = struct.unpack("<I", bytes.fromhex(line.split()[1])[2:6])[0]
+            if now <= heard or now < at - 12288: at = now
+            heard = max(heard, now)
+        self.lost = lost; return heard
+
+def scenario_link(b):
+    p = Phone(b); st, r = p.ask(1); check(st == 0 and r[0] == 1 and r[1] == 200, f"the phone says hello, firmware {r[8:].decode()}")
+    st, r = p.ask(3, struct.pack("<q", T0), b"UTC0"); s = b.status(); check(st == 0 and s["time_ok"] == "1" and abs(int(s["utc"]) - T0) < 5, "it sets the clock and time zone")
+    t = time.time(); p.ask(4, 1); b.wait(r"^BLE 4000 ?01", 3); check(time.time() - t < 1.5, "on: the device says so"); time.sleep(1.5); s = b.status(); check(s["mode"] == "on" and float(s["light"]) > .3, "and it is on")
+    st, _ = p.ask(5, b"\x01\x2d\x00\x04\x88\x13\x05\x04\x00"); s = b.status(); check(st == 0 and s["volume"] == "45" and s["sound"] == "4", "volume, white and sound in one message")
+    st, _ = p.ask(5, b"\x01\x32\x00\x05\x63\x01"); check(st == 2 and b.status()["volume"] == "45", "a message with one bad value changes nothing")
+    b.log.clear(); b.send("knob 5"); b.wait("^BLE 4000", 2); check(p.ask(6)[1][0] == 55, "turning the knob reaches the phone")
+    st, _ = p.ask(9, 2, 1, 127, *map(int, hhmm(T0 + 120).split(":")), 0, 60, 255); check(st == 0 and int(b.status()["next"]) == (T0 + 120) // 60 * 60, "an alarm set by the phone is scheduled")
+    p.ask(3, struct.pack("<q", T0 + 119), b"UTC0"); s = wait_for(b, lambda s: s["mode"] == "alarm"); check(s["mode"] == "alarm", "and rings")
+    p.ask(4, 5); s = wait_for(b, lambda s: s["mode"] == "snooze"); check(s["mode"] == "snooze", "snooze from the phone"); p.ask(4, 4); s = wait_for(b, lambda s: s["mode"] == "off"); check(s["mode"] == "off", "stop from the phone")
+    check(p.ask(2)[1][1] & 2 == 0, "pairing is closed"); b.send("action 1"); time.sleep(3.4); b.send("action 0"); time.sleep(.3); s2 = p.ask(2)[1]; check(s2[1] & 2 and s2[0] == 0, "holding the knob three seconds opens it, and nothing else happens")
+    check(float(b.status()["light"]) >= 0, "lamp still answers"); b.wait("SAVED", 5) if not any("SAVED" in l for l in b.log) else None
+    b.cut(); b.boot(); p = Phone(b); check(p.ask(0x0a, 2)[1][4] == int(hhmm(T0 + 120)[3:]), "the alarm is kept through a power cut"); check(p.ask(2)[1][1] & 2 == 0, "and pairing is closed again")
+
+def scenario_transfer(b):
+    rnd = random.Random(args.seed); song = open("sim/rain.aac", "rb").read(); long = song * 3; p = Phone(b)
+    def listed(n):
+        st, r = p.ask(0x10, n); return (r[2], r[8:8 + r[7]].decode()) if st == 0 and len(r) > 1 and r[1] == n else None
+    st, r = p.begin(5, song, "Rain on a tent"); check(st == 0 and r == bytes(4), "a new recording starts"); p.blocks(song); check(listed(5) == (0, "Rain on a tent"), "sent but not checked: not complete yet")
+    b.tap("power"); b.send("sound 21"); time.sleep(2.5); check(b.status()["source"] == "engine", "and cannot be played")
+    st, _ = p.ask(0x12, timeout=60); check(st == 0 and listed(5) == (1, "Rain on a tent"), "checked and complete"); s = wait_for(b, lambda s: s["source"] == "file"); check(s["source"] == "file", "now it plays, without being chosen again")
+    st, _ = p.ask(0x13, 5); check(st == 3, "it cannot be deleted while it plays")
+    st, r = p.begin(6, long, "Long"); p.blocks(long, lose=rnd); s = b.status(); check(s["gaps"] == "0", f"another one is sent meanwhile, with {p.lost} blocks lost on the way, and the sound does not stutter")
+    st, _ = p.ask(0x12, timeout=60); check(st == 0 and listed(6) == (1, "Long"), "and arrives whole")
+    st, r = p.begin(7, long, "Cut"); got = p.blocks(long, upto=150000); b.cut(); b.boot(); p = Phone(b)
+    st, r = p.begin(7, long, "Cut"); at = struct.unpack("<I", r)[0]; check(st == 0 and got - 70000 < at <= 150500 and at >= 65536, f"power cut after {got // 1024} KB: goes on from {at // 1024} KB")
+    b.send_raw("gone"); st, r = p.begin(7, long, "Cut"); check(struct.unpack("<I", r)[0] >= at, "phone goes away and comes back"); p.blocks(long, struct.unpack("<I", r)[0]); st, _ = p.ask(0x12, timeout=60); check(st == 0, "and the file is whole")
+    bad = bytearray(song); bad[5000] ^= 1; p.ask(0x11, 8, struct.pack("<II", len(song), zlib.crc32(song))); p.blocks(bytes(bad)); st, _ = p.ask(0x12, timeout=60); check(st == 7 and not listed(8), "one wrong bit is noticed and the file dropped")
+    for i in range(args.cuts):  # around the moment when the new file takes the place of the old one
+        new = (song, song * 2)[i % 2]; st, r = p.begin(5, new, f"Take {i}"); p.blocks(new, struct.unpack("<I", r)[0]); p.b.send_raw("ble 1200"); time.sleep(rnd.random() * (.5 if i % 2 else .3)); b.cut(); b.boot(); p = Phone(b)
+        st, r = p.ask(0x10, 5); size = struct.unpack("<I", r[3:7])[0]
+        if st or r[1] != 5 or r[2] != 1 or size not in (len(song), 2 * len(song)): check(False, f"cut {i + 1}: {st} {r.hex()}"); return
+        b.send("sound 21"); b.tap("power"); s = wait_for(b, lambda s: s["source"] == "file")
+        if s["source"] != "file": check(False, f"cut {i + 1}: does not play"); return
+        b.tap("power")
+    check(True, f"{args.cuts} power cuts while a recording is replaced: always a whole one that plays")
+    b.send("sound 0"); wait_for(b, lambda s: p.ask(0x13, 5)[0] == 0); check(not listed(5), "deleted, once it has faded out")
+    b.send("card 0"); check(p.ask(0x10, 0)[0] == 4, "card pulled out: the phone is told"); b.send("card 1"); time.sleep(1.2); check(listed(6) == (1, "Long"), "and it works again when it is back")
+
+def scenario_update(b):
+    image = open("build-sim/lowdrift_bedside.bin", "rb").read(); p = Phone(b); size = struct.pack("<I", len(image)); check("slot=ota_0" in b.ready, f"runs from the first slot; the update is {len(image) // 1024} KB")
+    plain = image[:-4096]; p.ask(0x18, struct.pack("<I", len(plain))); p.blocks(plain); st, _ = p.ask(0x19, timeout=60); check(st == 9, "no signature: refused")
+    bad = bytearray(image); bad[300000] ^= 1; p.ask(0x18, size); p.blocks(bytes(bad)); st, _ = p.ask(0x19, timeout=60); check(st == 9, "one changed bit: refused")
+    p.ask(0x18, size); p.blocks(image, upto=300000); b.cut(); b.boot(); p = Phone(b); check("slot=ota_0" in b.ready, "power cut halfway: the old firmware starts")
+    b.send("knob 5"); p.ask(0x18, size); p.blocks(image); st, _ = p.ask(0x19, timeout=60); check(st == 0, "the signed one is accepted"); r = b.wait("READY", 60); check("slot=ota_1" in r and "settings=loaded" in r, "and starts, with the settings kept")
+    b.cut(); b.boot(); check("slot=ota_0" in b.ready, "power lost before it ran ten seconds: the old one comes back")
+    p = Phone(b); p.ask(0x18, size); p.blocks(image); p.ask(0x19, timeout=60); b.wait("READY", 60); time.sleep(13); b.status(); b.cut(); b.boot(); check("slot=ota_1" in b.ready, "after ten good seconds it stays")
 
 def scenario_power_cut(b):
     b.send("tz UTC0"); b.send(f"time {T0}"); b.send(f"alarm 1 {hhmm(T0 + 120)} 127 0 70"); b.wait("SAVED")

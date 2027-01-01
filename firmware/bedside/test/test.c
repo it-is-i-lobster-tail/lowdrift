@@ -263,6 +263,28 @@ static void test_sound_choice(void)
     press(&r, &r.in.power_down, 0.1f); CHECK(!r.out.alarm && r.out.sound == SOUND_FILE + 3);
 }
 
+static void test_pairing(void) // SEC-2
+{
+    rig_t r; rig(&r, 1800000000 - 1800000000 % 60); run(&r, 300); CHECK(!r.out.pairing);
+    press(&r, &r.in.action_down, 2.9f); CHECK(!r.out.pairing);
+    r.in.action_down = false; run(&r, 30); press(&r, &r.in.power_down, 0.1f); run(&r, 1); if (r.dev.mode != MODE_OFF) { press(&r, &r.in.power_down, 0.1f); run(&r, 1); } run(&r, 10); CHECK(r.dev.mode == MODE_OFF && total(&r) == 0);
+    press(&r, &r.in.action_down, 3.1f); CHECK(r.out.pairing); float top = 0, blue = 0;
+    for (int i = 0; i < 400; i++) { tick(&r); if (r.dev.mode == MODE_OFF) { float t = total(&r); if (t > top) { top = t; blue = r.out.ch[2] / t; } } }
+    CHECK(r.dev.mode != MODE_OFF || (top > 0.02f && blue > 0.5f)); run(&r, 110); CHECK(r.out.pairing); run(&r, 7); CHECK(!r.out.pairing);
+    r.in.action_down = true; run(&r, 300); CHECK(!r.out.pairing); r.in.action_down = false; run(&r, 1); CHECK(!r.out.pairing); // a stuck button does not keep it open
+    rig_t a; rig(&a, 1800000000 - 1800000000 % 60); set_alarm(&a, 1, 0, 0x7f); run(&a, 62); CHECK(a.dev.mode == MODE_ALARM);
+    a.in.action_down = true; run(&a, 20); CHECK(a.dev.mode == MODE_SNOOZE && !a.out.pairing); a.in.action_down = false; run(&a, 1); CHECK(!a.out.pairing); // nor does half asleep fumbling
+    rig(&a, 1800000000 - 1800000000 % 60); a.set.swap_action = 1; set_alarm(&a, 1, 0, 0x7f); run(&a, 62); a.in.action_down = true; run(&a, 20); CHECK(a.dev.mode == MODE_OFF && !a.out.pairing);
+}
+static void say(rig_t *r, ask_t a) { r->in.ask = a; tick(r); r->in.ask = ASK_NOTHING; run(r, 0.5f); }
+static void test_app_asks(void)
+{
+    rig_t r; rig(&r, 1800000000 - 1800000000 % 60); set_alarm(&r, 2, 0, 0x7f);
+    say(&r, ASK_ON); CHECK(r.dev.mode == MODE_ON); say(&r, ASK_ON); CHECK(r.dev.mode == MODE_ON); say(&r, ASK_STOP); CHECK(r.dev.mode == MODE_ON); say(&r, ASK_SNOOZE); CHECK(r.dev.mode == MODE_ON);
+    say(&r, ASK_WINDDOWN); CHECK(r.dev.mode == MODE_WINDDOWN); say(&r, ASK_OFF); CHECK(r.dev.mode == MODE_OFF); say(&r, ASK_OFF); CHECK(r.dev.mode == MODE_OFF);
+    run(&r, 120); CHECK(r.dev.mode == MODE_ALARM); say(&r, ASK_SNOOZE); CHECK(r.dev.mode == MODE_SNOOZE); run(&r, 9 * 60 + 1); CHECK(r.dev.mode == MODE_ALARM); say(&r, ASK_STOP); CHECK(r.dev.mode == MODE_OFF); run(&r, 1200); CHECK(r.dev.mode == MODE_OFF);
+    set_alarm(&r, 1, 0, 0x7f); run(&r, 61); CHECK(r.dev.mode == MODE_ALARM); say(&r, ASK_ON); CHECK(r.dev.mode == MODE_ON); run(&r, 1200); CHECK(r.dev.mode == MODE_ON); // stopped, and stays so
+}
 static void test_settings(void)
 {
     settings_t s; settings_defaults(&s); CHECK(settings_valid(&s));
@@ -277,7 +299,7 @@ int main(void)
 {
     tz("UTC0");
     test_light(); test_power(); test_supply_change(); test_buttons(); test_knob(); test_rtc(); test_alarm_dates();
-    test_alarm_cycle(); test_alarm_edges(); test_controls(); test_no_steps(); test_sound_choice(); test_settings();
+    test_alarm_cycle(); test_alarm_edges(); test_controls(); test_no_steps(); test_sound_choice(); test_pairing(); test_app_asks(); test_settings();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

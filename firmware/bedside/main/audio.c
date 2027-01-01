@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
+#include "card.h"
 #include "hal.h"
 #include <math.h>
 #include <stdatomic.h>
@@ -26,11 +27,12 @@ static audio_status_t s_status = {.source = "none", .level_db = -99};
 
 // ---- Recordings ------------------------------------------------------------
 enum { FILE_IDLE, FILE_OPENING, FILE_PLAYING, FILE_FAILED };
-static atomic_int s_file_want = -1, s_file_state = FILE_IDLE; // the sound task asks, the file task answers
+static atomic_int s_arrived = -1; // a recording that was just sent from the phone
+static atomic_int s_file_open = -1, s_file_want = -1, s_file_state = FILE_IDLE; // the sound task asks, the file task answers
 
 static size_t file_read(void *f, uint32_t at, void *to, size_t n)
 {
-    return fseek(f, (long)at, SEEK_SET) ? 0 : fread(to, 1, n, f);
+    return fseek(f, (long)at, SEEK_SET) ? 0 : hal_card_read(to, n, f);
 }
 static void file_task(void *arg)
 {
@@ -41,7 +43,8 @@ static void file_task(void *arg)
         if (want == have) { ulTaskNotifyTake(pdTRUE, portMAX_DELAY); continue; }
         have = want;
         if (want < 0) { atomic_store(&s_file_state, FILE_IDLE); continue; }
-        FILE *f = hal_recording(want);
+        atomic_store(&s_file_open, want);
+        FILE *f = card_open(want);
         long size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : 0;
         bool ok = size > 0 && player_open(s_player, file_read, f, (uint32_t)size);
         while (ok && atomic_load(&s_file_want) == want && (ok = player_next(s_player, pcm))) {
@@ -50,7 +53,8 @@ static void file_task(void *arg)
             atomic_store(&s_file_state, FILE_PLAYING);
             s_status.loops = (int)s_player->loops;
         }
-        if (f) fclose(f);
+        if (f) card_close(f, size > 0 && (ok || s_player->bad_run < 1)); // a bad file is not a bad card
+        atomic_store(&s_file_open, -1);
         if (!ok) atomic_store(&s_file_state, FILE_FAILED);
     }
 }
@@ -96,6 +100,8 @@ void audio_set(float volume, int sound, bool alarm, sound_controls_t c)
     taskEXIT_CRITICAL(&s_lock);
 }
 audio_status_t audio_status(void) { return s_status; }
+void audio_arrived(int recording) { atomic_store(&s_arrived, recording); }
+bool audio_uses(int recording) { return atomic_load(&s_file_open) == recording; }
 
 void audio_render(int16_t out[AUDIO_BLOCK])
 {
@@ -113,6 +119,8 @@ void audio_render(int16_t out[AUDIO_BLOCK])
     taskEXIT_CRITICAL(&s_lock);
 
     bool silent = volume <= 0 && mixer_quiet(&s_mix, what);
+    int arrived = atomic_exchange(&s_arrived, -1);
+    if (arrived >= 0 && arrived == broken) broken = loaded = -1;
     if (silent) { broken = -1; sound = -1; } // turning it on again tries the card again
     if (volume > 0 && id >= SOUND_FILE && id != SOUND_TONE) {
         int number = id - SOUND_FILE;

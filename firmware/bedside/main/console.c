@@ -53,10 +53,10 @@ static void run(char *line, settings_t *s, console_t *c)
 
 void console_poll(settings_t *s, console_t *c)
 {
-    static char line[96];
+    static char line[1100];
     static size_t n;
     char ch;
-    while (read(STDIN_FILENO, &ch, 1) == 1) {
+    for (int k = 0; k < 4096 && read(STDIN_FILENO, &ch, 1) == 1; k++) {
         if (ch == '\n' || ch == '\r') {
             line[n] = 0;
             if (n) run(line, s, c);

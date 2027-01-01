@@ -14,7 +14,9 @@ void hal_light(const uint32_t duty[CH_COUNT]);
 void hal_amp(bool on);
 // Called every tick. Recordings are files on the card, numbered from 0.
 void hal_sound(float volume, int sound, bool alarm, sound_controls_t c);
-FILE *hal_recording(int number); // NULL if there is no such file or no card
+bool hal_card(bool on); // mounts the card at /sd, or lets go of it
+bool hal_card_there(void); // a mounted card still answers
+size_t hal_card_read(void *to, size_t n, FILE *f); // like fread
 bool hal_clock_read(time_t *utc); // false if the clock chip lost its power
 void hal_clock_set(time_t utc);
 bool hal_console_word(const char *line); // extra commands of this build

@@ -1,3 +1,7 @@
 # Simulator build: same program, inputs and outputs go over the serial console
 CONFIG_LOWDRIFT_SIM=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_BT_ENABLED=n
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="sim/partitions.csv"
+# QEMU crashes in its own hash unit when it checks a whole firmware image
+CONFIG_MBEDTLS_HARDWARE_SHA=n

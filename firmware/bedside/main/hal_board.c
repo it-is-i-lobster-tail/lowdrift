@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hal.h"
+#include "sdmmc_cmd.h"
 #include "soc/ledc_struct.h"
 #include <stdatomic.h>
 #include <string.h>
@@ -101,40 +102,33 @@ static void sound_task(void *arg)
     }
 }
 
-// The card is mounted when a recording is first wanted. After a failure it is
-// switched off, so the next try starts afresh.
-FILE *hal_recording(int number)
+static sdmmc_card_t *s_card;
+bool hal_card_there(void) { return s_card && sdmmc_get_status(s_card) == ESP_OK; }
+bool hal_card(bool on)
 {
-    static sdmmc_card_t *card;
-    char path[32];
-    for (int attempt = 0; attempt < 2; attempt++) {
-        if (!card) {
-            gpio_set_level(PIN_SD_PWR_N, 0);
-            vTaskDelay(pdMS_TO_TICKS(50));
-            sdmmc_host_t host = SDMMC_HOST_DEFAULT();
-            host.max_freq_khz = SDMMC_FREQ_DEFAULT; // 20 MHz is a thousand times what a recording needs
-            sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
-            slot.width = 4;
-            slot.clk = PIN_SD_CLK; slot.cmd = PIN_SD_CMD;
-            slot.d0 = PIN_SD_D0; slot.d1 = PIN_SD_D1; slot.d2 = PIN_SD_D2; slot.d3 = PIN_SD_D3;
-            esp_vfs_fat_sdmmc_mount_config_t mc = {.max_files = 3};
-            if (esp_vfs_fat_sdmmc_mount("/sd", &host, &slot, &mc, &card) != ESP_OK) {
-                card = NULL;
-                gpio_set_level(PIN_SD_PWR_N, 1);
-                ESP_LOGE(TAG, "no memory card");
-                return NULL;
-            }
-        }
-        snprintf(path, sizeof path, "/sd/SOUNDS/%03d.AAC", number);
-        FILE *f = fopen(path, "rb");
-        if (f) return f;
-        esp_vfs_fat_sdcard_unmount("/sd", card);
-        card = NULL;
+    if (!on) {
+        if (s_card) esp_vfs_fat_sdcard_unmount("/sd", s_card);
+        s_card = NULL;
         gpio_set_level(PIN_SD_PWR_N, 1);
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(100)); // long enough to start afresh
+        return false;
     }
-    return NULL;
+    gpio_set_level(PIN_SD_PWR_N, 0);
+    vTaskDelay(pdMS_TO_TICKS(50));
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    host.max_freq_khz = SDMMC_FREQ_DEFAULT; // 20 MHz is a thousand times what a recording needs
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.width = 4;
+    slot.clk = PIN_SD_CLK; slot.cmd = PIN_SD_CMD;
+    slot.d0 = PIN_SD_D0; slot.d1 = PIN_SD_D1; slot.d2 = PIN_SD_D2; slot.d3 = PIN_SD_D3;
+    esp_vfs_fat_sdmmc_mount_config_t mc = {.max_files = 4};
+    if (esp_vfs_fat_sdmmc_mount("/sd", &host, &slot, &mc, &s_card) == ESP_OK) return true;
+    s_card = NULL;
+    gpio_set_level(PIN_SD_PWR_N, 1);
+    ESP_LOGE(TAG, "no memory card");
+    return false;
 }
+size_t hal_card_read(void *to, size_t n, FILE *f) { return fread(to, 1, n, f); }
 
 void hal_init(void)
 {

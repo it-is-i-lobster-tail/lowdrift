@@ -43,9 +43,12 @@ bool store_save(const settings_t *s)
 
 void store_erase(void)
 {
-    nvs_handle_t h;
-    if (nvs_open("lowdrift", NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_erase_all(h);
-    nvs_commit(h);
-    nvs_close(h);
+    static const char *const space[] = {"lowdrift", "nimble_bond"}; // ours, and the Bluetooth stack's
+    for (int i = 0; i < 2; i++) {
+        nvs_handle_t h;
+        if (nvs_open(space[i], NVS_READWRITE, &h) != ESP_OK) continue;
+        nvs_erase_all(h);
+        nvs_commit(h);
+        nvs_close(h);
+    }
 }

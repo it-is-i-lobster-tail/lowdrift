@@ -1,4 +1,6 @@
+#include "app_link.h"
 #include "audio.h"
+#include "card.h"
 #include "console.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -44,6 +46,7 @@ static void print_status(time_t utc, bool time_ok, const outputs_t *o, uint32_t 
 
 void app_main(void)
 {
+    card_init();
     hal_init(); // first: puts the converter and amplifier in their safe off state
     store_init();
     bool loaded = store_load(&s_set);
@@ -54,9 +57,11 @@ void app_main(void)
     time_t utc = 0;
     bool time_ok = hal_clock_read(&utc);
     device_init(&s_dev, &s_set, utc, now_ms());
-    printf("READY settings=%s time_ok=%d\n", loaded ? "loaded" : "defaults", time_ok);
+    printf("READY settings=%s time_ok=%d slot=%s\n", loaded ? "loaded" : "defaults", time_ok, esp_ota_get_running_partition()->label);
     s_saves = xQueueCreate(1, sizeof(settings_t));
     xTaskCreatePinnedToCore(save_task, "save", 4096, NULL, 1, NULL, 1);
+    link_init();
+    radio_init();
     vTaskPrioritySet(NULL, 10);
     ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 
@@ -69,6 +74,10 @@ void app_main(void)
         uint32_t now = now_ms();
         console_t con = {0};
         console_poll(&s_set, &con);
+        link_effect_t fx;
+        link_tick(&s_set, &s_dev, &out, utc, &fx);
+        if (fx.time_set) hal_clock_set(fx.utc);
+        con.changed |= fx.changed;
         if (now - clock_at >= 100 || con.changed) {
             clock_at = now;
             bool was = time_ok;
@@ -83,6 +92,7 @@ void app_main(void)
         controls_t c = {0};
         hal_volts_t v;
         hal_controls(&c);
+        c.ask = fx.ask;
         hal_volts(&v);
         device_tick(&s_dev, &c, v.cc1_mv, v.cc2_mv, v.rail_mv, utc, time_ok, now, &out);
 
@@ -98,7 +108,7 @@ void app_main(void)
         if (s_dev.factory_reset) {
             ESP_LOGW(TAG, "factory reset");
             vTaskDelay(pdMS_TO_TICKS(200)); // let a save in progress finish
-            store_erase();
+            store_erase(); // settings, and the phones that were paired
             esp_restart();
         }
         if (s_dev.save) { // wait for the knob to rest, to spare the flash
@@ -109,6 +119,11 @@ void app_main(void)
         if (save_at && (int32_t)(now - save_at) >= 0) {
             save_at = 0;
             xQueueOverwrite(s_saves, &s_set); // only the newest matters
+        }
+        if (link_restart_due()) {
+            vTaskDelay(pdMS_TO_TICKS(200));
+            store_save(&s_set);
+            esp_restart();
         }
         if (!confirmed && now - start > 10000) { // this firmware works: stop the automatic fall-back
             confirmed = true;

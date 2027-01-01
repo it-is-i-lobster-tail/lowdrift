@@ -108,10 +108,15 @@ bool settings_valid(const settings_t *s);
 // ---- The device ------------------------------------------------------------
 typedef enum { MODE_OFF, MODE_ON, MODE_WINDDOWN, MODE_SUNRISE, MODE_ALARM, MODE_SNOOZE } mode_t_;
 
+typedef enum { ASK_NOTHING, ASK_ON, ASK_OFF, ASK_WINDDOWN, ASK_STOP, ASK_SNOOZE } ask_t; // from the app
+
 typedef struct {
     bool power_down, action_down, reset_down;
     int detents;
+    ask_t ask;
 } controls_t;
+#define PAIR_HOLD_MS 3000
+#define PAIR_OPEN_MS 120000 // SEC-2
 
 typedef struct {
     float ch[CH_COUNT]; // linear, after power sharing
@@ -121,6 +126,7 @@ typedef struct {
     bool boost_on, amp_on;
     uint8_t reset_countdown; // seconds left, 0 = not held
     bool time_ok;
+    bool pairing; // new phones are welcome
 } outputs_t;
 
 typedef struct {
@@ -137,6 +143,8 @@ typedef struct {
     time_t next_at, ring_at, ring_started, snooze_until, skip_sunrise;
     int next_index;
     bool save, factory_reset, quick;
+    bool pairing, pair_held;
+    uint32_t pair_since;
 } device_t;
 
 void device_init(device_t *d, settings_t *s, time_t utc, uint32_t now_ms);

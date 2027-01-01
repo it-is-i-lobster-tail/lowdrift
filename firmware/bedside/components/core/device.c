@@ -103,6 +103,34 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
             if (stop) alarm_finish(d, utc, now);
         } else if (ae == BTN_SHORT) enter(d, d->mode == MODE_WINDDOWN ? MODE_OFF : MODE_WINDDOWN, now);
     }
+    // Holding the knob while no alarm is ringing lets a new phone pair (SEC-2)
+    if (!d->action.down) d->pair_held = false;
+    else if (!alarm_live && !d->pair_held && now - d->action.down_since >= PAIR_HOLD_MS) {
+        d->pair_held = d->pairing = true;
+        d->pair_since = now;
+    }
+    if (alarm_live) d->pair_held = true; // not with the press that dealt with an alarm
+    if (d->pairing && now - d->pair_since >= PAIR_OPEN_MS) d->pairing = false;
+
+    switch (c->ask) { // the app; the same rules as the buttons
+    case ASK_ON:
+    case ASK_WINDDOWN:
+        if (alarm_live) alarm_finish(d, utc, now);
+        enter(d, c->ask == ASK_ON ? MODE_ON : MODE_WINDDOWN, now);
+        break;
+    case ASK_OFF:
+    case ASK_STOP:
+        if (alarm_live) alarm_finish(d, utc, now);
+        else if (c->ask == ASK_OFF) {
+            if (d->mode == MODE_SUNRISE) d->skip_sunrise = d->next_at;
+            enter(d, MODE_OFF, now);
+        }
+        break;
+    case ASK_SNOOZE:
+        if (d->mode == MODE_ALARM) alarm_snooze(d, utc, now);
+        break;
+    default: break;
+    }
     if (c->detents) {
         int v = s->volume + 2 * c->detents;
         s->volume = (uint8_t)(v < 0 ? 0 : v > s->volume_cap ? s->volume_cap : v);
@@ -176,7 +204,8 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
     if (d->quick && volume < d->volume) sound_ms = 300; // a stopped alarm goes quiet fast
 
     // The boost converter comes up first, then loads; it goes off last.
-    bool need = want.level > 0 || volume > 0 || d->light.level > 0 || d->volume > 0;
+    bool breathe = d->pairing && d->mode == MODE_OFF;
+    bool need = breathe || want.level > 0 || volume > 0 || d->light.level > 0 || d->volume > 0;
     if (need) {
         if (!d->boost) {
             d->boost = true;
@@ -196,6 +225,10 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
     // Fit what is wanted into what the supply can give
     power_update(&d->supply, cc1, cc2, rail, now);
     light_mix(&d->light, out->ch);
+    if (breathe && d->light.level <= 0) { // ready to pair: slow blue breathing
+        float x = (float)((now - d->pair_since) % 3000) / 1500;
+        light_mix(&(light_t){0.35f * (x < 1 ? x : 2 - x), 0, 0, 0.2f, 1}, out->ch);
+    }
     float vol = d->volume, ls, ss;
     float sound_w = vol > 0 ? SOUND_IDLE_W + SOUND_FULL_W * vol * vol : 0;
     power_share(&d->supply, light_watts(out->ch), sound_w, &ls, &ss);
@@ -206,6 +239,7 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
     out->sound = d->sound;
     out->alarm = d->alarm;
     out->time_ok = time_ok;
+    out->pairing = d->pairing;
     out->reset_countdown = 0;
     if (d->reset.down && !d->reset.long_sent && now - d->reset.down_since < RESET_HOLD_MS)
         out->reset_countdown = (uint8_t)(10 - (now - d->reset.down_since) / 1000);

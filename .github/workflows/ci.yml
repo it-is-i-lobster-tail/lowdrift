@@ -53,6 +53,8 @@ jobs:
         run: make -C firmware/bedside/test
       - name: Pin numbers match the board layout
         run: python3 firmware/bedside/test/check_pins.py
+      - name: Bluetooth messages match PROTOCOL.md
+        run: python3 firmware/bedside/test/check_protocol.py
       - name: Sound settings match the app
         run: python3 firmware/bedside/tools/characters.py --check
 
