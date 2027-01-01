@@ -2,10 +2,12 @@ import LowdriftCore
 import SwiftUI
 
 /// Native Settings sheet: a short grouped menu that leads to the sound list
-/// (which sounds appear on the main screen, and favorites) and the legal pages.
+/// (which sounds appear on the main screen, and favorites), the optional bedside
+/// device and the legal pages.
 /// Changes save automatically.
 struct SettingsSheet: View {
     let library: SoundLibrary
+    let devices: DeviceManager
 
     @Environment(\.dismiss) private var dismiss
 
@@ -24,6 +26,21 @@ struct SettingsSheet: View {
                         }
                     }
                     .accessibilityIdentifier("settings.sounds")
+                }
+
+                Section {
+                    NavigationLink {
+                        if let device = devices.device {
+                            DeviceSettingsView(manager: devices, device: device).closesSettings(close)
+                        } else {
+                            AddDeviceView(manager: devices, close: close)
+                        }
+                    } label: {
+                        SettingsRowLabel(title: "Bedside device", systemImage: "lamp.table") {
+                            Text(devices.device == nil ? "Add" : "Added")
+                        }
+                    }
+                    .accessibilityIdentifier("settings.device")
                 }
 
                 Section {

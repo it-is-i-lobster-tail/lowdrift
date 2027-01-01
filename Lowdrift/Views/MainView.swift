@@ -1,14 +1,16 @@
 import LowdriftCore
 import SwiftUI
 
-/// Lowdrift's one screen: wordmark and Settings, waves, the selected sound,
+/// Lowdrift's one screen: wordmark and Settings (and the bedside device, if there is one), waves, the selected sound,
 /// Play/Pause, the chosen sound cards and the Customize sound row.
 struct MainView: View {
     let controller: PlaybackController
     let library: SoundLibrary
+    let devices: DeviceManager
 
     @State private var isCustomizing = false
     @State private var isShowingSettings = false
+    @State private var isShowingDevice = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -23,6 +25,20 @@ struct MainView: View {
                         .accessibilityLabel("Lowdrift")
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 12)
+                    if devices.device != nil {
+                        Button {
+                            isShowingDevice = true
+                        } label: {
+                            Image(systemName: "lamp.table")
+                                .font(.title3.weight(.medium))
+                                .foregroundStyle(Theme.secondaryText)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                        .accessibilityLabel("Bedside device")
+                        .accessibilityIdentifier("device")
+                    }
                     Button {
                         isShowingSettings = true
                     } label: {
@@ -104,11 +120,18 @@ struct MainView: View {
         .scrollBounceBehavior(.basedOnSize)
         .background(Theme.background.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.25), value: controller.failure)
-        .sheet(isPresented: $isCustomizing) {
+        .sheet(isPresented: $isCustomizing, onDismiss: { devices.soundsChanged() }) {
             CustomizeSheet(controller: controller)
         }
         .sheet(isPresented: $isShowingSettings) {
-            SettingsSheet(library: library)
+            SettingsSheet(library: library, devices: devices)
+        }
+        .sheet(isPresented: $isShowingDevice) {
+            if let device = devices.device { DeviceSheet(manager: devices, device: device) }
+        }
+        .onChange(of: devices.isBusy) { _, _ in devices.keepAwakeWhileBusy() }
+        .onChange(of: devices.device == nil) { _, isGone in
+            if isGone { isShowingDevice = false }
         }
     }
 }

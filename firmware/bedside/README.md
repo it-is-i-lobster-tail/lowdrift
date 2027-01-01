@@ -32,7 +32,7 @@ board.**
 
 ## Not written yet
 
-The app's side of Bluetooth, the clock face, and colours other than white.
+The clock face, and colours other than white.
 
 Pairing shows no number to compare, because there is no display yet. So within the
 two minutes after the knob was held, any phone in range can pair.

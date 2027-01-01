@@ -11,7 +11,7 @@
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
-			<!-- Settings (last preset and slider values) are stored in UserDefaults
+			<!-- Settings (last preset, slider values, added device) are stored in UserDefaults
 			     and only ever read back by Lowdrift itself. -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>

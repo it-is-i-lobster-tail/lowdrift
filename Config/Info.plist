@@ -7,6 +7,9 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Shown by iOS the first time someone adds a bedside device, and never otherwise. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Lowdrift uses Bluetooth only to find and control your Lowdrift bedside device.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
