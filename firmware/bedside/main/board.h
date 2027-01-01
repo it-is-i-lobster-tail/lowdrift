@@ -10,6 +10,12 @@
 #define PIN_V5_SENSE 6 // half of the 5 V rail
 #define PIN_BOOST_EN 7
 #define PIN_AMP_FAULT_N 8
+#define PIN_SD_D2 9
+#define PIN_SD_D3 10
+#define PIN_SD_CMD 11
+#define PIN_SD_CLK 12
+#define PIN_SD_D0 13
+#define PIN_SD_D1 14
 #define PIN_ENC_SW 15
 #define PIN_PWR_BTN 16
 #define PIN_I2C_SDA 17

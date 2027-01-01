@@ -130,12 +130,14 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
 
     // What should be showing and playing
     light_t want = {0, d->light.kelvin, 0, 0, 0};
+    d->alarm = d->alarm && d->mode != MODE_ON && d->mode != MODE_WINDDOWN;
     float volume = 0, light_ms = FADE_MS, sound_ms = FADE_MS;
     switch (d->mode) {
     case MODE_ON:
         want.level = s->light_level / 100.0f;
         want.kelvin = s->light_kelvin;
         volume = s->volume / 100.0f;
+        d->sound = s->sound;
         break;
     case MODE_WINDDOWN: {
         uint32_t t = now - d->mode_since;
@@ -148,6 +150,7 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
         want.level = s->winddown[i].level / 100.0f;
         want.kelvin = s->winddown[i].kelvin;
         volume = s->winddown[i].volume / 100.0f;
+        d->sound = s->winddown[i].sound;
         light_ms = 10000;
         break;
     }
@@ -161,6 +164,8 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
         want.kelvin = 1800 + 2200 * x;
         if (d->mode == MODE_ALARM) {
             volume = a->volume / 100.0f;
+            d->sound = a->sound;
+            d->alarm = true;
             if (volume < 0.1f) volume = 0.1f; // an alarm is never silent
             sound_ms = 20000;                 // rises gently
         }
@@ -198,7 +203,8 @@ void device_tick(device_t *d, const controls_t *c, int cc1, int cc2, int rail,
     out->volume = ready ? vol * ss : 0;
     out->boost_on = d->boost;
     out->amp_on = ready && (vol > 0 || volume > 0);
-    out->chime = d->mode == MODE_ALARM;
+    out->sound = d->sound;
+    out->alarm = d->alarm;
     out->time_ok = time_ok;
     out->reset_countdown = 0;
     if (d->reset.down && !d->reset.long_sent && now - d->reset.down_since < RESET_HOLD_MS)

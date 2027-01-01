@@ -53,6 +53,19 @@ jobs:
         run: make -C firmware/bedside/test
       - name: Pin numbers match the board layout
         run: python3 firmware/bedside/test/check_pins.py
+      - name: Sound settings match the app
+        run: python3 firmware/bedside/tools/characters.py --check
+
+  firmware-sounds:
+    name: Bedside sounds match the app
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install numpy
+        run: apt-get update -qq && apt-get install -y -qq python3-numpy
+      - name: Compare renders
+        run: CC=clang firmware/bedside/test/compare/run.sh
 
   package-macos:
     name: LowdriftKit tests (macOS, incl. AVAudioEngine)

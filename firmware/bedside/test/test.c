@@ -163,7 +163,7 @@ static void test_alarm_dates(void)
 static void set_alarm(rig_t *r, int minutes_ahead, int sunrise, int days)
 {
     struct tm t; time_t at = r->utc + minutes_ahead * 60; localtime_r(&at, &t);
-    r->set.alarms[0] = (alarm_t){1, (uint8_t)days, (uint8_t)t.tm_hour, (uint8_t)t.tm_min, (uint8_t)sunrise, 50};
+    r->set.alarms[0] = (alarm_t){1, (uint8_t)days, (uint8_t)t.tm_hour, (uint8_t)t.tm_min, (uint8_t)sunrise, 50, SOUND_TONE};
     device_reschedule(&r->dev, r->utc);
 }
 
@@ -175,7 +175,7 @@ static void test_alarm_cycle(void)
     run(&r, 70); CHECK(r.dev.mode == MODE_SUNRISE && !r.out.amp_on);
     run(&r, 300); float half = r.dev.light.level; CHECK(half > 0.4f && half < 0.65f && r.out.volume == 0);
     run(&r, 720 - 430 - 2); CHECK(r.dev.mode == MODE_SUNRISE && r.dev.light.level > 0.95f);
-    run(&r, 3); CHECK(r.dev.mode == MODE_ALARM && r.out.chime && r.out.volume > 0 && r.out.volume < 0.2f);
+    run(&r, 3); CHECK(r.dev.mode == MODE_ALARM && r.out.alarm && r.out.sound == SOUND_TONE && r.out.volume > 0 && r.out.volume < 0.2f);
     run(&r, 25); CHECK(r.out.volume > 0.45f);
     press(&r, &r.in.action_down, 0.8f); CHECK(r.dev.mode == MODE_SNOOZE);
     run(&r, 1); CHECK(r.out.volume == 0);
@@ -248,20 +248,28 @@ static void test_no_steps(void) // AUD-9 and LGT-3: whatever is pressed, light a
     CHECK(wl < 0.01f && wv < 0.04f);
 }
 
-static void test_chime(void)
+static void test_sound_choice(void)
 {
-    static int16_t buf[480]; chime_t c = {0}; int peak = 0, jump = 0, last = 0;
-    for (int i = 0; i < 1000; i++) {
-        chime_render(&c, buf, 480, i < 900 ? 1.0f : 0.0f);
-        for (int k = 0; k < 480; k++) { peak = abs(buf[k]) > peak ? abs(buf[k]) : peak; jump = abs(buf[k] - last) > jump ? abs(buf[k] - last) : jump; last = buf[k]; }
-    }
-    CHECK(peak > 8000 && peak < 32767); CHECK(jump < 2500); CHECK(abs(last) < 5);
+    rig_t r; rig(&r, 1800000000 - 1800000000 % 60);
+    press(&r, &r.in.power_down, 0.1f); run(&r, 2); CHECK(r.out.sound == SOUND_BASEMENT_AC && !r.out.alarm);
+    r.set.sound = SOUND_FILE + 3; tick(&r); CHECK(r.out.sound == SOUND_FILE + 3);
+    r.set.winddown[1].sound = SOUND_DEEP_DRIFT; r.set.winddown[2].sound = SOUND_FILE;
+    press(&r, &r.in.action_down, 0.1f); CHECK(r.dev.mode == MODE_WINDDOWN && r.out.sound == SOUND_BASEMENT_AC);
+    run(&r, 620); CHECK(r.out.sound == SOUND_DEEP_DRIFT); run(&r, 600); CHECK(r.out.sound == SOUND_FILE);
+    press(&r, &r.in.action_down, 0.1f); run(&r, 3);
+    set_alarm(&r, 1, 0, 0x7f); r.set.alarms[0].sound = SOUND_FILE + 7; run(&r, 90);
+    CHECK(r.dev.mode == MODE_ALARM && r.out.alarm && r.out.sound == SOUND_FILE + 7);
+    press(&r, &r.in.action_down, 0.1f); CHECK(r.out.alarm && r.out.volume > 0 && r.out.sound == SOUND_FILE + 7); // fades out as itself
+    press(&r, &r.in.power_down, 0.1f); CHECK(!r.out.alarm && r.out.sound == SOUND_FILE + 3);
 }
 
 static void test_settings(void)
 {
     settings_t s; settings_defaults(&s); CHECK(settings_valid(&s));
     s.alarms[3].hour = 24; CHECK(!settings_valid(&s));
+    settings_defaults(&s); s.sound = 12; CHECK(!settings_valid(&s));
+    settings_defaults(&s); s.winddown[0].sound = 250; CHECK(!settings_valid(&s));
+    settings_defaults(&s); s.controls[4].hum = 101; CHECK(!settings_valid(&s));
     settings_defaults(&s); memset(s.tz, 'x', sizeof s.tz); CHECK(!settings_valid(&s));
 }
 
@@ -269,7 +277,7 @@ int main(void)
 {
     tz("UTC0");
     test_light(); test_power(); test_supply_change(); test_buttons(); test_knob(); test_rtc(); test_alarm_dates();
-    test_alarm_cycle(); test_alarm_edges(); test_controls(); test_no_steps(); test_chime(); test_settings();
+    test_alarm_cycle(); test_alarm_edges(); test_controls(); test_no_steps(); test_sound_choice(); test_settings();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

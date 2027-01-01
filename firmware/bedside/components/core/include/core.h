@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
+#include "sound.h"
 
 // ---- Light -----------------------------------------------------------------
 enum { CH_RED, CH_GREEN, CH_BLUE, CH_COOL, CH_WARM, CH_COUNT };
@@ -60,6 +61,7 @@ typedef struct {
     uint8_t hour, minute;
     uint8_t sunrise_min; // 0 = none
     uint8_t volume;      // 0 to 100
+    uint8_t sound;       // see Sounds
 } alarm_t;
 
 // RV-8803 registers 0x00 to 0x06, seconds to year, in UTC
@@ -68,21 +70,31 @@ bool rtc_decode(const uint8_t reg[7], time_t *utc);
 time_t utc_from_civil(int year, int month, int day, int h, int m, int s);
 time_t alarm_next(const alarm_t *a, time_t after); // local time zone from TZ; 0 = never
 
+// ---- Sounds ----------------------------------------------------------------
+// 0 to 9 are the LowDrift sounds, 16 to 215 recordings on the card, 255 the tone.
+#define SOUND_FILE 16
+#define SOUND_FILE_MAX 200
+#define SOUND_TONE 255
+bool sound_known(int sound);
+
 // ---- Settings --------------------------------------------------------------
 #define STEP_MAX 8
 typedef struct {
     uint16_t seconds;
     uint8_t level, volume; // 0 to 100
     uint16_t kelvin;
+    uint8_t sound;
 } step_t;
 
-#define SETTINGS_VERSION 1
+#define SETTINGS_VERSION 2
 typedef struct {
     uint32_t version;
     char tz[48]; // POSIX rule, so daylight saving needs no phone
     alarm_t alarms[ALARM_MAX];
     step_t winddown[STEP_MAX];
     uint8_t winddown_steps;
+    uint8_t sound;                           // what "on" plays
+    sound_controls_t controls[SOUND_COUNT]; // the user's own five settings of each sound
     uint8_t volume, volume_cap;
     uint8_t light_level;
     uint16_t light_kelvin;
@@ -104,7 +116,8 @@ typedef struct {
 typedef struct {
     float ch[CH_COUNT]; // linear, after power sharing
     float volume;       // 0 to 1, after power sharing
-    bool chime;         // alarm tone rather than sleep sound
+    uint8_t sound;      // what to play
+    bool alarm;         // it must be heard: fall back to the tone
     bool boost_on, amp_on;
     uint8_t reset_countdown; // seconds left, 0 = not held
     bool time_ok;
@@ -117,6 +130,8 @@ typedef struct {
     power_t supply;
     light_t light;    // what is showing now, faded
     float volume;     // what is playing now, faded
+    uint8_t sound;    // stays while it fades out
+    bool alarm;
     uint32_t last_ms, mode_since, boost_since, idle_since;
     bool boost;
     time_t next_at, ring_at, ring_started, snooze_until, skip_sunrise;
@@ -129,7 +144,3 @@ void device_reschedule(device_t *d, time_t utc);
 // Call every 10 ms. rail and cc values are in millivolts at the USB side.
 void device_tick(device_t *d, const controls_t *c, int cc1_mv, int cc2_mv, int rail_mv,
                  time_t utc, bool time_ok, uint32_t now_ms, outputs_t *out);
-
-// ---- Alarm tone ------------------------------------------------------------
-typedef struct { uint32_t n; float gain; } chime_t;
-void chime_render(chime_t *c, int16_t *mono, size_t count, float volume); // 48 kHz

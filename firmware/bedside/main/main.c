@@ -1,3 +1,4 @@
+#include "audio.h"
 #include "console.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -33,10 +34,11 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 static void print_status(time_t utc, bool time_ok, const outputs_t *o, uint32_t worst_us)
 {
     static const char *const mode[] = {"off", "on", "winddown", "sunrise", "alarm", "snooze"};
-    printf("STATUS mode=%s utc=%lld time_ok=%d next=%lld light=%.3f kelvin=%.0f volume=%d playing=%.3f chime=%d boost=%d "
+    audio_status_t a = audio_status();
+    printf("STATUS mode=%s utc=%lld time_ok=%d next=%lld light=%.3f kelvin=%.0f volume=%d playing=%.3f sound=%d source=%s level=%.1f gaps=%d loops=%d audio_us=%d boost=%d "
            "amp=%d supply=%d droop=%.2f countdown=%d worst_us=%" PRIu32 " heap=%" PRIu32 "\n",
            mode[s_dev.mode], (long long)utc, time_ok, (long long)s_dev.next_at, s_dev.light.level, s_dev.light.kelvin,
-           s_set.volume, o->volume, o->chime, o->boost_on, o->amp_on, s_dev.supply.supply, s_dev.supply.droop,
+           s_set.volume, o->volume, o->sound, a.source, a.level_db, a.gaps, a.loops, a.worst_us, o->boost_on, o->amp_on, s_dev.supply.supply, s_dev.supply.droop,
            o->reset_countdown, worst_us, esp_get_free_heap_size());
 }
 
@@ -90,7 +92,7 @@ void app_main(void)
         if (out.boost_on) hal_boost(true);
         hal_light(duty);
         hal_amp(out.amp_on);
-        hal_volume(out.volume, out.chime);
+        hal_sound(out.volume, out.sound, out.alarm, s_set.controls[out.sound < SOUND_COUNT ? out.sound : 0]);
         if (!out.boost_on) hal_boost(false);
 
         if (s_dev.factory_reset) {

@@ -1,13 +1,16 @@
+#include "audio.h"
 #include "board.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
 #include "driver/ledc.h"
+#include "driver/sdmmc_host.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hal.h"
@@ -20,7 +23,6 @@
 static const char *TAG = "board";
 #define RTC_ADDR 0x32
 #define AMP_ADDR 0x2c
-#define SAMPLES 480
 
 static const int k_led[CH_COUNT] = {PIN_LED_R, PIN_LED_G, PIN_LED_B, PIN_LED_C, PIN_LED_W};
 static i2c_master_bus_handle_t s_bus;
@@ -29,8 +31,7 @@ static adc_oneshot_unit_handle_t s_adc;
 static adc_cali_handle_t s_cali;
 static i2s_chan_handle_t s_i2s;
 static atomic_int s_detents;
-static _Atomic float s_volume;
-static atomic_bool s_chime_on, s_amp_want;
+static atomic_bool s_amp_want;
 
 static void out_pin(int pin, int level)
 {
@@ -74,8 +75,7 @@ static void amp_stop(void)
 
 static void sound_task(void *arg)
 {
-    static int16_t mono[SAMPLES], frame[SAMPLES * 2];
-    chime_t chime = {0};
+    static int16_t mono[AUDIO_BLOCK], frame[AUDIO_BLOCK * 2];
     bool on = false;
     int64_t retry = 0;
     (void)arg;
@@ -91,15 +91,49 @@ static void sound_task(void *arg)
             amp_stop();
             on = false;
         }
-        // Sleep sounds need the sound engine, which is not ported yet: silence for now.
-        chime_render(&chime, mono, SAMPLES, atomic_load(&s_chime_on) ? atomic_load(&s_volume) : 0);
-        for (int i = 0; i < SAMPLES; i++) {
+        audio_render(mono);
+        for (int i = 0; i < AUDIO_BLOCK; i++) {
             frame[2 * i] = mono[i]; // left drives channel A, the speaker
             frame[2 * i + 1] = 0;
         }
         size_t n;
         i2s_channel_write(s_i2s, frame, sizeof frame, &n, portMAX_DELAY);
     }
+}
+
+// The card is mounted when a recording is first wanted. After a failure it is
+// switched off, so the next try starts afresh.
+FILE *hal_recording(int number)
+{
+    static sdmmc_card_t *card;
+    char path[32];
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (!card) {
+            gpio_set_level(PIN_SD_PWR_N, 0);
+            vTaskDelay(pdMS_TO_TICKS(50));
+            sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+            host.max_freq_khz = SDMMC_FREQ_DEFAULT; // 20 MHz is a thousand times what a recording needs
+            sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+            slot.width = 4;
+            slot.clk = PIN_SD_CLK; slot.cmd = PIN_SD_CMD;
+            slot.d0 = PIN_SD_D0; slot.d1 = PIN_SD_D1; slot.d2 = PIN_SD_D2; slot.d3 = PIN_SD_D3;
+            esp_vfs_fat_sdmmc_mount_config_t mc = {.max_files = 3};
+            if (esp_vfs_fat_sdmmc_mount("/sd", &host, &slot, &mc, &card) != ESP_OK) {
+                card = NULL;
+                gpio_set_level(PIN_SD_PWR_N, 1);
+                ESP_LOGE(TAG, "no memory card");
+                return NULL;
+            }
+        }
+        snprintf(path, sizeof path, "/sd/SOUNDS/%03d.AAC", number);
+        FILE *f = fopen(path, "rb");
+        if (f) return f;
+        esp_vfs_fat_sdcard_unmount("/sd", card);
+        card = NULL;
+        gpio_set_level(PIN_SD_PWR_N, 1);
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    return NULL;
 }
 
 void hal_init(void)
@@ -138,8 +172,8 @@ void hal_init(void)
 
     i2s_chan_config_t cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
     cfg.auto_clear = true;
-    cfg.dma_desc_num = 8; // 80 ms of sound in hand: erasing flash stops all other code for about 50 ms
-    cfg.dma_frame_num = 480;
+    cfg.dma_desc_num = 8; // 85 ms of sound in hand: erasing flash stops all other code for about 50 ms
+    cfg.dma_frame_num = AUDIO_BLOCK;
     ESP_ERROR_CHECK(i2s_new_channel(&cfg, &s_i2s, NULL));
     i2s_std_config_t sc = {.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(48000),
                            .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
@@ -151,6 +185,7 @@ void hal_init(void)
     esp_timer_create_args_t ka = {.callback = knob_poll, .name = "knob"};
     ESP_ERROR_CHECK(esp_timer_create(&ka, &kt));
     ESP_ERROR_CHECK(esp_timer_start_periodic(kt, 500));
+    audio_init();
     xTaskCreatePinnedToCore(sound_task, "sound", 4096, NULL, 15, NULL, 1);
 }
 
@@ -178,11 +213,7 @@ void hal_volts(hal_volts_t *v)
 
 void hal_boost(bool on) { gpio_set_level(PIN_BOOST_EN, on); }
 void hal_amp(bool on) { atomic_store(&s_amp_want, on); }
-void hal_volume(float v, bool chime)
-{
-    atomic_store(&s_volume, v);
-    atomic_store(&s_chime_on, chime);
-}
+void hal_sound(float v, int sound, bool alarm, sound_controls_t c) { audio_set(v, sound, alarm, c); }
 
 void hal_light(const uint32_t duty[CH_COUNT])
 {
