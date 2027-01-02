@@ -95,7 +95,7 @@ static void sound_task(void *arg)
         audio_render(mono);
         for (int i = 0; i < AUDIO_BLOCK; i++) {
             frame[2 * i] = mono[i]; // left drives channel A, the speaker
-            frame[2 * i + 1] = 0;
+            frame[2 * i + 1] = 0;       // right drives channel B, the plug for a later tweeter
         }
         size_t n;
         i2s_channel_write(s_i2s, frame, sizeof frame, &n, portMAX_DELAY);
