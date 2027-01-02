@@ -112,6 +112,17 @@ jobs:
           xcodebuild -version
       - name: Build and test
         run: mkdir -p build && ./scripts/ci-ios.sh
+      # Pictures of the screens, for reviewing a change without a Mac.
+      - name: Export pictures of the screens
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screens || true
+      - name: Upload pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: build/screens
+          if-no-files-found: ignore
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
