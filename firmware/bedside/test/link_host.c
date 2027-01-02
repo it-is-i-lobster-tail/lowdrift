@@ -64,6 +64,10 @@ int main(int argc, char **argv)
     uint32_t arrived = 0; // checksum of the blocks as they came in, to tell a bad line from a bad file
     uint32_t press_until = 0, told = 0;
     uint8_t last[LINK_MESSAGE_MAX] = {0};
+    if (strlen(io.dir) > 80) { // file names have 96 letters in link/transfer.c, plenty on the device
+        fprintf(stderr, "the folder's name is too long\n");
+        return 2;
+    }
     settings_defaults(&s);
     setenv("TZ", s.tz, 1);
     device_init(&d, &s, time(NULL), ms());

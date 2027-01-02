@@ -86,7 +86,8 @@ final class FirmwareTests: XCTestCase {
             if ProcessInfo.processInfo.environment["LOWDRIFT_NEED_FIRMWARE"] != nil { return XCTFail("link_host is not built") }
             throw XCTSkip("link_host is not built")
         }
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Not the temporary directory: on a Mac its name is longer than the firmware has room for.
+        folder = URL(fileURLWithPath: "/tmp/lowdrift-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("card"), withIntermediateDirectories: true)
     }
 
