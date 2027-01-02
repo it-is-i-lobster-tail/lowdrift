@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "LowDrift")(type "KiCad")(uri "${KIPRJMOD}/LowDrift.pretty")(options "")(descr "Footprints made for this board"))
+)

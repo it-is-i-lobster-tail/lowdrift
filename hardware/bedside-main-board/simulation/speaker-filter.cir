@@ -1,0 +1,30 @@
+* speaker filter: 10 uH + 0.68 uF each side, 8 ohm driver with 0.4 mH voice coil, 768 kHz switching
+.param f=1k
+Vp a 0 AC 0.5
+Vn b 0 AC -0.5
+L3 a sp 10u
+L4 b sn 10u
+C42 sp 0 0.68u
+C43 sn 0 0.68u
+Rs sp x 6.8
+Ls x sn 0.4m
+.ac dec 400 20 2meg
+.control
+run
+let h=db(abs(v(sp)-v(sn)))
+meas ac g1k FIND h AT=1k
+meas ac g10k FIND h AT=10k
+meas ac g20k FIND h AT=20k
+meas ac pk MAX h
+meas ac fpk WHEN h=pk
+meas ac g384 FIND h AT=384k
+meas ac g768 FIND h AT=768k
+alter Ls=0.01u
+alter Rs=8
+run
+let h2=db(abs(v(sp)-v(sn)))
+meas ac r20k FIND h2 AT=20k
+meas ac rpk MAX h2
+quit
+.endc
+.end

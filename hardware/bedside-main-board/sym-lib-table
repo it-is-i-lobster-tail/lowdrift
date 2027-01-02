@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "LowDrift")(type "KiCad")(uri "${KIPRJMOD}/LowDrift.kicad_sym")(options "")(descr "Parts drawn for this board"))
+)

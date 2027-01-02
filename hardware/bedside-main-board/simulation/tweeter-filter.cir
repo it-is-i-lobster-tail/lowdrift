@@ -1,0 +1,36 @@
+* tweeter output (J8): 4.7 uH + 0.68 uF each side, 768 kHz switching. Tweeter example: 5.2 ohm, 0.05 mH, with 12 uF in series at the tweeter
+Vp a 0 AC 0.5
+Vn b 0 AC -0.5
+L5 a tp 4.7u
+L6 b tn 4.7u
+C48 tp 0 0.68u
+C49 tn 0 0.68u
+Cs tp c 12u
+Rs c x 5.2
+Ls x tn 0.05m
+.ac dec 400 20 2meg
+.control
+run
+* level at the plug
+let h=db(abs(v(tp)-v(tn)))
+* level at the tweeter, after its own capacitor
+let t=db(abs(v(c)-v(tn)))
+meas ac plug4k FIND h AT=4k
+meas ac plug10k FIND h AT=10k
+meas ac plug20k FIND h AT=20k
+meas ac plugmax MAX h
+meas ac plug768 FIND h AT=768k
+meas ac tw1k FIND t AT=1k
+meas ac tw2k FIND t AT=2k
+meas ac tw4k FIND t AT=4k
+meas ac tw10k FIND t AT=10k
+meas ac tw20k FIND t AT=20k
+* nothing plugged in
+alter Rs=1e6
+run
+let h0=db(abs(v(tp)-v(tn)))
+meas ac open20k FIND h0 AT=20k
+meas ac openmax MAX h0
+quit
+.endc
+.end

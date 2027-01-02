@@ -1,0 +1,3 @@
+config LOWDRIFT_SIM
+    bool "Build for the QEMU simulator instead of the real board"
+    default n

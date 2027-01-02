@@ -1,0 +1,31 @@
+* one light channel: 47 ohm gate, AO3400A (level-1 fit), 0.3 A strip section, 0.5 m wire = 0.5 uH
+Vg io 0 PULSE(0 3.3 1u 5n 5n {TON} {PER})
+.param PER=51.28u TON=0.2u
+Rio io g0 30
+Rg g0 g 47
+Rpd g 0 100k
+M1 d g 0 0 NM W=1 L=1u
+.model NM NMOS(LEVEL=1 VTO=1.05 KP=22u LAMBDA=0.01 RD=15m)
+Cgs g 0 580p
+Cgd g d 50p
+Cds d 0 60p
+V12 p 0 11.9
+Lw p a 0.5u
+Rled a b 15
+Dl1 b c DL
+Dl2 c e DL
+Dl3 e d DL
+.model DL D(IS=1e-18 N=2.72 RS=0.1)
+.tran 2n 120u 0 2n
+.control
+foreach t 0.1u 0.2u 1u 10u
+alterparam TON=$t
+reset
+run
+meas tran iavg AVG i(Lw) from=51.28u to=102.56u
+meas tran vpk MAX v(d)
+meas tran tr TRIG v(d) VAL=6 FALL=1 TARG v(d) VAL=0.5 FALL=1
+end
+quit
+.endc
+.end
