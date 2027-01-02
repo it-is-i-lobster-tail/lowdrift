@@ -185,7 +185,7 @@ extension BluetoothTransport: CBCentralManagerDelegate {
 
     public nonisolated func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         MainActor.assumeIsolated {
-            Task {
+            _ = Task {
                 try? await Task.sleep(for: .seconds(1))
                 ended(error)
             }

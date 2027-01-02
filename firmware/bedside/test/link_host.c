@@ -61,6 +61,7 @@ int main(int argc, char **argv)
     size_t n = 0;
     long offset = 0, blocks = 0;
     int lose = 0;
+    uint32_t arrived = 0; // checksum of the blocks as they came in, to tell a bad line from a bad file
     uint32_t press_until = 0, told = 0;
     uint8_t last[LINK_MESSAGE_MAX] = {0};
     settings_defaults(&s);
@@ -84,9 +85,14 @@ int main(int argc, char **argv)
             if (!strncmp(line, "ble ", 4) && k >= 2) {
                 link_info_t info = {"1.2.3", 29000};
                 size_t r = m[0] >= OP_LIST ? link_transfer(&t, m, k, reply) : link_control(&s, &d, &o, time(NULL) + offset, &info, m, k, reply, &fx);
+                if (m[0] == OP_SEND) arrived = 0;
+                if (m[0] == OP_FINISH && reply[2] == LINK_DAMAGED)
+                    fprintf(stderr, "damaged: %u of %u bytes, wanted %08x, came in as %08x\n", (unsigned)t.at, (unsigned)t.size, (unsigned)t.crc, (unsigned)arrived);
                 if (r) say(reply, r);
             } else if (!strncmp(line, "blk ", 4)) {
+                uint32_t at = t.at;
                 if (!lose || ++blocks % lose) link_data(&t, m, k);
+                if (t.at > at) arrived = link_crc(arrived, m + 4, k - 4);
             } else if (!strcmp(line, "gone")) link_lost(&t);
             else if (!strncmp(line, "knob ", 5)) c.detents = atoi(line + 5);
             else if (!strncmp(line, "lose ", 5)) lose = atoi(line + 5);

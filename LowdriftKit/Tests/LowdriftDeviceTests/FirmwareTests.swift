@@ -213,6 +213,12 @@ final class FirmwareTests: XCTestCase {
 
     private func onCard(_ number: Int) -> Data? { try? Data(contentsOf: folder.appendingPathComponent("card/00\(number).AAC")) }
 
+    func testChecksumIsTheDevices() {
+        var crc = CRC32()
+        crc.add(Data("123456789".utf8))
+        XCTAssertEqual(crc.value, 0xCBF4_3926)
+    }
+
     func testRecordingArrivesWhole() async throws {
         let device = try await device()
         let data = try put(device)

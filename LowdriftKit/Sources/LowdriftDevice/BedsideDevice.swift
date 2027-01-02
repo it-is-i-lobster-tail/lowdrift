@@ -265,12 +265,19 @@ public final class BedsideDevice {
 
     // MARK: - Alarms and wind-down
 
+    @ObservationIgnored private var alarmEdits = 0
+    @ObservationIgnored private var alarmsBeingSaved = 0
+
     private func loadAlarms() async throws {
-        var all: [DeviceAlarm] = []
-        for number in 0 ..< 10 {
-            guard let alarm = DeviceAlarm(try await ask(.alarm, Data([UInt8(number)]))) else { throw DeviceError.badAnswer }
-            all.append(alarm)
-        }
+        var all: [DeviceAlarm] = [], edits: Int
+        repeat { // again if the person changed one meanwhile: the list would be older than that
+            edits = alarmEdits
+            all = []
+            for number in 0 ..< 10 {
+                guard let alarm = DeviceAlarm(try await ask(.alarm, Data([UInt8(number)]))) else { throw DeviceError.badAnswer }
+                all.append(alarm)
+            }
+        } while edits != alarmEdits || alarmsBeingSaved > 0
         alarms = all
     }
 
@@ -286,6 +293,9 @@ public final class BedsideDevice {
         guard let place = alarms.firstIndex(where: { $0.id == alarm.id }) else { return }
         let old = alarms[place]
         alarms[place] = alarm
+        alarmEdits += 1
+        alarmsBeingSaved += 1
+        defer { alarmsBeingSaved -= 1 }
         if case let .preset(preset) = alarm.sound { await sendCustomizedSound(preset) }
         if await !attempt({ try await ask(.setAlarm, alarm.bytes) }), let place = alarms.firstIndex(where: { $0.id == alarm.id }) {
             alarms[place] = old

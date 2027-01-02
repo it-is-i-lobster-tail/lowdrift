@@ -88,7 +88,9 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
       - name: Build the bedside device's firmware for this computer
-        run: make -C firmware/bedside/test link_host
+        run: |
+          make -C firmware/bedside/test link_host
+          ./firmware/bedside/test/link_host check firmware/bedside/sim/rain.aac
       - name: swift test
         env:
           LOWDRIFT_NEED_FIRMWARE: 1
