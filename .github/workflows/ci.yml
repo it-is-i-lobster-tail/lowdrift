@@ -40,7 +40,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Privacy audit
         run: ./scripts/privacy-audit.sh
-      - name: swift test
+      - name: Build the bedside device's firmware for this computer
+        run: |
+          apt-get update -qq && apt-get install -y -qq make gcc libc6-dev
+          make -C firmware/bedside/test link_host
+      - name: swift test (the app's Bluetooth messages talk to that firmware)
+        env:
+          LOWDRIFT_NEED_FIRMWARE: 1
         working-directory: LowdriftKit
         run: swift test
 
@@ -81,7 +87,13 @@ jobs:
           xcode=$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+      - name: Build the bedside device's firmware for this computer
+        run: |
+          make -C firmware/bedside/test link_host
+          ./firmware/bedside/test/link_host check firmware/bedside/sim/rain.aac
       - name: swift test
+        env:
+          LOWDRIFT_NEED_FIRMWARE: 1
         working-directory: LowdriftKit
         run: swift test
       # Informational: CPU cost of the sound engine on Apple silicon, next to main's.
@@ -100,6 +112,17 @@ jobs:
           xcodebuild -version
       - name: Build and test
         run: mkdir -p build && ./scripts/ci-ios.sh
+      # Pictures of the screens, for reviewing a change without a Mac.
+      - name: Export pictures of the screens
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screens || true
+      - name: Upload pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: build/screens
+          if-no-files-found: ignore
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4

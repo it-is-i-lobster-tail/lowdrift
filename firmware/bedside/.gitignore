@@ -6,3 +6,4 @@ test/core_test
 test/sound_test
 *.pem
 test/link_test
+test/link_host

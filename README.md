@@ -15,8 +15,12 @@ Open it, pick a sound, tap Play, lock the phone.
   on the device, and each sound can be reset on its own.
 - Background playback, Lock Screen and Control Center controls, headphone
   buttons, and Shortcuts/Siri (Play, Pause, Play a sound).
-- No ads, accounts, purchases, analytics, network access, microphone or
-  permissions of any kind. See [PRIVACY.md](PRIVACY.md).
+- Optional: control the DIY bedside device in `hardware/bedside-main-board` and
+  `firmware/bedside` over Bluetooth: light, sound, alarms, wind-down and
+  recordings. People without one see a single row in Settings and are never asked
+  for anything.
+- No ads, accounts, purchases, analytics, network access or microphone, and no
+  permissions except Bluetooth if you add a bedside device. See [PRIVACY.md](PRIVACY.md).
 
 ## Build and run
 
@@ -38,8 +42,9 @@ runs on iOS 17 and later, on iPhone.
 | Sound engine and app logic | `cd LowdriftKit && swift test` (macOS or Linux), or open `LowdriftKit/Package.swift` in Xcode and press ⌘U | Output bounds and non-silence, no clipping/DC/NaN, slider ranges, loudness matching, independence of the controls, Flutter and Drift texture, fades, crossfades, glides, restarts, sustained generation (2 min in Debug, 10 min in Release), no repetition, render cost, persistence, reset, corrupt settings, shown sounds and favorites (defaults, ordering, rules, persistence), playback state machine, interruptions, route loss, retry, palette contrast |
 | AVAudioEngine integration | `swift test` on macOS, or the LowdriftKit package in Xcode on an iPhone simulator | The real `AVAudioSourceNode` render block inside a real `AVAudioEngine` (offline manual rendering): stereo and mono outputs, the same signal on every channel, unity gain through the mixer |
 | App UI | ⌘U in `Lowdrift.xcodeproj` (the Lowdrift scheme runs LowdriftUITests) | Fresh install opens on Basement AC, paused, with the six default cards A to Z; Settings shows and hides sounds and favorites pin to the top (also by long-press), surviving relaunch; Terms of Service and Privacy Policy open; selecting while paused stays paused; exactly five sliders; edits survive relaunch; Reset affects only that sound |
+| Bedside device messages | `make -C firmware/bedside/test link_host`, then `swift test --filter LowdriftDeviceTests` | The app's side of `PROTOCOL.md` against the device's real firmware running on the computer: settings, alarms, wind-down, customized sounds, transfers with lost blocks, a lost link and a closed app, damaged files, updates; the daylight saving rule of every time zone. On macOS also converting WAV, FLAC and AAC files |
 | Eight-hour render | `cd LowdriftKit && LOWDRIFT_OVERNIGHT_TEST=1 swift test -c release --filter testOvernightRenderStaysClean` | Eight simulated hours rendered offline: no NaN, peak below the limiter ceiling, minute-to-minute level steady |
-| Privacy | `./scripts/privacy-audit.sh` | No network, tracking, recording, purchase or logging APIs in shipped code, no permission keys, empty privacy manifest |
+| Privacy | `./scripts/privacy-audit.sh` | No network, tracking, recording, purchase or logging APIs in shipped code, Bluetooth in one file only, no other permission keys, empty privacy manifest |
 | Personal info | `./scripts/personal-info-check.sh` | The owner's personal information (stored only as hashes) is absent from files, commit messages, commit authors and branch names; commits use noreply emails; no home-directory paths |
 
 CI (`.github/workflows/ci.yml`) runs the package tests on Linux and macOS. It
@@ -88,17 +93,23 @@ acceptance checks until someone actually runs them on a device:
    Drift in Lowdrift”) with the app closed.
 6. **Silent switch and Airplane Mode.** Sound continues in Silent Mode. With
    Airplane Mode on, everything works and no permission prompt ever appears.
+   (Bluetooth is asked for only on Settings → Bedside device → Look for the Device.)
 7. **Listening.** Tune by ear on the phone speaker and on good headphones: the
    presets should be clearly different at matched loudness, with no hiss, whine
    or pumping at any slider setting.
 8. **Accessibility.** VoiceOver on every control, the largest Dynamic Type sizes,
    Increase Contrast, Reduce Motion (the waves stay still), and Dark Mode.
+9. **Bedside device.** Everything over real Bluetooth: pairing with and without the
+   knob held, two phones, reconnecting within 3 seconds, walking away during a
+   transfer, pairing again after a factory reset, and an update. The Simulator has no
+   Bluetooth, so `BluetoothTransport.swift` is only compiled there.
 
 ## How it is built
 
 ```
 Lowdrift/                 SwiftUI app: one screen, the Customize and Settings sheets, App Intents
   App/                    App entry and the shared environment
+  Device/                 The optional bedside device: adding it, and its own sheet
   Views/                  Main screen, cards, sheet, waves, theme
   Intents/                Play, Pause, Play a sound; Siri phrases
   Resources/              Asset catalog (icon, colors, artwork), privacy manifest
@@ -108,6 +119,8 @@ LowdriftKit/              Swift package with everything else
   LowdriftDSP             The procedural sound engine (real-time safe)
   LowdriftCore            Presets, on-device settings, playback state, palette
   LowdriftAudio           AVAudioEngine output, audio session events, Now Playing
+  LowdriftDevice          Bedside device: messages, state, transfers, time zone rule
+  LowdriftDeviceApple     Bluetooth, and converting audio files for the device
   LowdriftAnalysis        FFT and loudness measurement (tests and tools only)
   LowdriftRender          lowdrift-render command-line tool
 scripts/                  CI, privacy audit, icon generator

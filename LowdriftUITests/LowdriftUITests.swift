@@ -184,6 +184,91 @@ final class LowdriftUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["No network access"].exists)
     }
 
+    // MARK: - Bedside device
+
+    /// Starts with the stand-in device: the Simulator has no Bluetooth.
+    private func launchWithSimulatedDevice() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-LowdriftUITesting", "-LowdriftResetSettings", "-LowdriftSimulatedDevice"]
+        app.launch()
+        XCTAssertTrue(app.buttons["playPause"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    private func picture(_ app: XCUIApplication, _ name: String) {
+        let picture = XCTAttachment(screenshot: app.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    func testWithoutADeviceNothingAsksForBluetooth() {
+        let app = launch(resetSettings: true)
+        XCTAssertFalse(app.buttons["device"].exists, "No trace of it on the main screen")
+        openSettings(app, row: "device")
+        XCTAssertTrue(app.buttons["device.look"].waitForExistence(timeout: 5))
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertFalse(alert.waitForExistence(timeout: 2), "Opening the page must not ask for Bluetooth")
+        picture(app, "device-add")
+    }
+
+    func testAddingControllingAndRemovingADevice() {
+        let app = launchWithSimulatedDevice()
+        openSettings(app, row: "device")
+        XCTAssertTrue(app.buttons["device.look"].waitForExistence(timeout: 5))
+        app.buttons["device.look"].tap()
+        XCTAssertTrue(app.buttons["device.found"].waitForExistence(timeout: 5))
+        app.buttons["device.found"].tap()
+
+        let lamp = app.buttons["device"]
+        XCTAssertTrue(lamp.waitForExistence(timeout: 10), "The lamp button appears once the device is added")
+        for _ in 0 ..< 20 where !lamp.isHittable { usleep(250_000) }
+        picture(app, "device-main")
+        lamp.tap()
+        XCTAssertTrue(app.buttons["device.action.on"].waitForExistence(timeout: 10))
+        picture(app, "device-off")
+        app.buttons["device.action.on"].tap()
+        XCTAssertTrue(app.buttons["device.action.off"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.sliders.count, 3, "Brightness, Warmth and Volume")
+        picture(app, "device-on")
+
+        app.swipeUp()
+        app.buttons["device.alarms"].tap()
+        XCTAssertTrue(app.buttons["alarm.add"].waitForExistence(timeout: 5))
+        app.buttons["alarm.add"].tap()
+        XCTAssertTrue(app.buttons["alarm.save"].waitForExistence(timeout: 5))
+        picture(app, "device-alarm-editor")
+        app.buttons["alarm.save"].tap()
+        XCTAssertTrue(app.buttons["alarm.0"].waitForExistence(timeout: 5))
+        picture(app, "device-alarms")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["device.windDown"].waitForExistence(timeout: 5))
+        app.buttons["device.windDown"].tap()
+        XCTAssertTrue(app.buttons["windDown.save"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["windDown.save"].isEnabled, "Nothing to save yet")
+        picture(app, "device-wind-down")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["device.recordings"].waitForExistence(timeout: 5))
+        app.buttons["device.recordings"].tap()
+        XCTAssertTrue(app.staticTexts["Rain on the tent"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["recordings.add"].isEnabled)
+        picture(app, "device-recordings")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(app.buttons["device.settings"].waitForExistence(timeout: 5))
+        app.buttons["device.settings"].tap()
+        XCTAssertTrue(app.sliders["Loudest volume"].waitForExistence(timeout: 5))
+        picture(app, "device-settings")
+        app.swipeUp()
+        app.buttons["device.remove"].tap()
+        XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 5))
+        app.buttons["Remove"].tap()
+        XCTAssertTrue(app.buttons["playPause"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["device"].waitForExistence(timeout: 2), "Everything is as before")
+    }
+
     /// The favorite's card is top left with a heart, `next` beside it, and `below` on the next row.
     private func assertPinnedFirst(_ app: XCUIApplication, favorite: String, next: String, below: String,
                                    file: StaticString = #filePath, line: UInt = #line) {

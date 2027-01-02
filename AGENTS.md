@@ -7,8 +7,19 @@ It is not a DAW. Read the README for the layout and how to test.
 ## Non-negotiables
 
 - No ads, subscriptions, purchases, accounts, tracking, analytics, servers,
-  networking, microphone or permission prompts. Settings stay on the device
-  (UserDefaults). `scripts/privacy-audit.sh` must keep passing.
+  networking or microphone. Settings stay on the device (UserDefaults).
+  `scripts/privacy-audit.sh` must keep passing.
+- The only permission is Bluetooth, and only for the optional bedside device
+  (`firmware/bedside`):
+  - Nothing may create a `CBCentralManager` until the person adds a device. Without
+    one, the app behaves and looks as if the feature did not exist, apart from one row
+    in Settings.
+  - CoreBluetooth is used only in `BluetoothTransport.swift`, only with Lowdrift's own
+    service, and only while the app is open.
+  - Messages follow `firmware/bedside/PROTOCOL.md`. Change that file, the firmware and
+    the app together.
+  - A change to what is sent or stored changes `PRIVACY.md` and the in-app policy
+    in the same pull request.
 - Never put the owner's personal information (name, email, local paths such as
   `/Users/<name>`) in code, comments, commit messages, commit authors or
   trailers, branch names, or PR titles and bodies. PR bodies carry no
@@ -19,10 +30,13 @@ It is not a DAW. Read the README for the layout and how to test.
   - The lowercase “lowdrift” wordmark sits at the upper left and a gear at
     the upper right opens Settings. No tabs, onboarding or sleep timer.
   - Settings holds only: which sounds appear on the main screen, favorites,
-    and the on-device Terms of Service and Privacy Policy (no web links).
+    the bedside device row, and the on-device Terms of Service and Privacy Policy
+    (no web links).
+  - Once a bedside device is added, a lamp button beside the gear opens the device
+    sheet. Everything about the device lives in that sheet.
   - The Customize sound row has no chevron.
   - Loudness comes from the hardware volume buttons; there is no in-app volume
-    slider.
+    slider for the iPhone. The device sheet sets the bedside device's own volume.
 - Launch selects the last-used sound (Basement AC on first launch) and stays
   paused. Never start audio the user didn't ask for.
 - The ten sounds keep their names and subtitles: Soft Fan, Box Fan,
@@ -36,7 +50,8 @@ It is not a DAW. Read the README for the layout and how to test.
 ## Sound
 
 - Everything is generated live from the PRNG. Never add recordings, pre-rendered
-  buffers or loops.
+  buffers or loops. Audio files a person sends to their bedside device play only
+  there, never in the app, and the app offers no files of its own.
 - Depth = spectral warmth/body, Airflow = rush/turbulence texture, Hum = quiet
   motor harmonics.
   - Flutter = blade texture (Smooth ↔ Choppy), Drift = slow natural variation

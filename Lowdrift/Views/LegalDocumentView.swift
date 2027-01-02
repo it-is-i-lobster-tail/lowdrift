@@ -9,7 +9,7 @@ struct LegalDocumentView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Effective \(LegalDocument.effectiveDate)")
+                Text("Effective \(document.effectiveDate)")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
                 Text(document.summary)
@@ -48,14 +48,14 @@ struct LegalDocument: Identifiable {
     let id: String
     let title: String
     let summary: String
+    let effectiveDate: String
     let sections: [Section]
-
-    static let effectiveDate = "November 28, 2026"
 
     static let privacyPolicy = LegalDocument(
         id: "privacy",
         title: "Privacy Policy",
-        summary: "Lowdrift collects nothing. There is no account, no tracking and no network access. Your settings stay on this iPhone.",
+        summary: "Lowdrift collects nothing. There is no account, no tracking and no network access. Your settings stay on this iPhone, and on your bedside device if you add one.",
+        effectiveDate: "January 1, 2027",
         sections: [
             Section(
                 heading: "No data collection",
@@ -66,12 +66,20 @@ struct LegalDocument: Identifiable {
                 body: "Lowdrift contains no networking code and never connects to the internet. Every sound is generated live on your iPhone, and the app works the same in Airplane Mode."
             ),
             Section(
-                heading: "No permissions",
-                body: "Lowdrift never asks for your microphone, location, contacts, photos, Bluetooth, local network or permission to track you. It plays sound and never records it."
+                heading: "Bluetooth, only if you ask for it",
+                body: "Lowdrift asks to use Bluetooth only when you add a bedside device in Settings. It looks only for Lowdrift bedside devices, ignores everything else nearby, and uses Bluetooth only while the app is open. If you never add one, it never asks. Lowdrift never asks for your microphone, location, contacts, photos, local network or permission to track you. It plays sound and never records it."
+            ),
+            Section(
+                heading: "What a bedside device keeps",
+                body: "If you add a bedside device, Lowdrift sends it the time and time zone, your alarms, wind-down steps, light and sound choices, and Customize sound settings, over an encrypted Bluetooth link. They are stored on the device so it works without your iPhone. Anyone whose phone is paired with the device can see and change them. Holding its reset button for ten seconds erases them, along with the paired phones. The device has no microphone or camera, does not use Wi-Fi, and reports nothing to anyone."
+            ),
+            Section(
+                heading: "Audio files you send",
+                body: "Lowdrift reads an audio file only when you pick it. It is converted on your iPhone and sent to your bedside device with the title you see, and nowhere else. The converted copy on your iPhone is deleted once it is sent or cancelled. Recordings stay on the device until you delete them in the app or erase its memory card."
             ),
             Section(
                 heading: "What stays on your iPhone",
-                body: "To remember your preferences, Lowdrift saves the last sound you chose, your Customize sound settings for each sound, which sounds appear on the main screen, and your favorites. These are kept only in the app's own storage on this iPhone, are never sent anywhere, and are removed when you delete the app. If your device backups are turned on, Apple may include them in your backup like any other app setting."
+                body: "To remember your preferences, Lowdrift saves the last sound you chose, your Customize sound settings for each sound, which sounds appear on the main screen, and your favorites. If you add a bedside device, it also remembers which one and what it has sent to it. These are kept in the app's own storage on this iPhone, are sent nowhere except to your own bedside device, and are removed when you delete the app. If your device backups are turned on, Apple may include them in your backup like any other app setting."
             ),
             Section(
                 heading: "Apple features",
@@ -92,6 +100,7 @@ struct LegalDocument: Identifiable {
         id: "terms",
         title: "Terms of Service",
         summary: "Lowdrift is free to use for sleep, relaxation and focus. By using it, you agree to these terms.",
+        effectiveDate: "November 28, 2026",
         sections: [
             Section(
                 heading: "Using Lowdrift",
